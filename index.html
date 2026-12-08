@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>双色球历史统计与选号参考</title>
+<meta name="description" content="双色球 2003 年至今全部开奖数据的频率、遗漏、形态统计，以及带回测的选号参考。数据由 GitHub Actions 自动更新。">
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('ssq-theme'); } catch (e) {}
+  if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap topbar-row">
+    <a class="brand" href="#overview"><span class="ball red sm" aria-hidden="true">双</span>双色球统计</a>
+    <nav class="nav" aria-label="页面导航">
+      <a href="#overview">概览</a>
+      <a href="#freq">频率</a>
+      <a href="#shape">形态</a>
+      <a href="#trend">走势</a>
+      <a href="#pick">选号</a>
+      <a href="#backtest">回测</a>
+      <a href="#check">体检</a>
+      <a href="#history">历史</a>
+    </nav>
+    <label class="range-ctl">统计范围
+      <select id="range">
+        <option value="30">近 30 期</option>
+        <option value="50">近 50 期</option>
+        <option value="100" selected>近 100 期</option>
+        <option value="300">近 300 期</option>
+        <option value="1000">近 1000 期</option>
+        <option value="0">全部</option>
+      </select>
+    </label>
+    <button id="theme" class="btn ghost icon" type="button" aria-label="切换深色/浅色">◐</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <p id="load-msg" class="load-msg" role="status">正在加载开奖数据…</p>
+
+  <div id="app" hidden>
+    <section id="overview">
+      <div class="card hero">
+        <div class="hero-main">
+          <p class="eyebrow" id="latest-title"></p>
+          <div class="balls lg" id="latest-balls"></div>
+          <p class="muted" id="latest-meta"></p>
+        </div>
+        <div class="tiles" id="latest-tiles"></div>
+      </div>
+      <p class="notice">
+        <strong>先说结论：</strong>每期开奖相互独立，任何一注中一等奖的概率都是 1/17,721,088，历史统计无法提高中奖概率。
+        本站的统计与“建议”仅供娱乐参考，<a href="#backtest">回测</a>会用真实数据说明这一点。请理性购彩，未成年人不得购彩。
+      </p>
+    </section>
+
+    <section id="freq">
+      <h2>号码频率与遗漏 <span class="scope" data-scope></span></h2>
+      <div class="grid two">
+        <div class="card">
+          <h3>红球出现次数</h3>
+          <p class="sub">33 选 6 · 横线为理论平均次数</p>
+          <div class="chart" id="chart-red"></div>
+        </div>
+        <div class="card">
+          <h3>蓝球出现次数</h3>
+          <p class="sub">16 选 1 · 横线为理论平均次数</p>
+          <div class="chart" id="chart-blue"></div>
+        </div>
+      </div>
+      <div class="grid three" id="hotcold"></div>
+      <details class="card table-details">
+        <summary>查看全部号码的数据表</summary>
+        <div class="table-scroll"><table class="data" id="freq-table"></table></div>
+      </details>
+    </section>
+
+    <section id="shape">
+      <h2>形态分布：实际 vs 理论 <span class="scope" data-scope></span></h2>
+      <div class="tiles four" id="shape-tiles"></div>
+      <div class="grid two">
+        <div class="card">
+          <h3>红球和值分布</h3>
+          <p class="sub">每 10 分一档，纵轴为期数</p>
+          <div class="legend"><span class="key bar red"></span>实际<span class="key line"></span>理论期望</div>
+          <div class="chart" id="chart-sum"></div>
+        </div>
+        <div class="card">
+          <h3>红球奇数个数</h3>
+          <p class="sub">6 个红球里有几个奇数，纵轴为占比 %</p>
+          <div class="legend"><span class="key bar red"></span>实际<span class="key line"></span>理论期望</div>
+          <div class="chart" id="chart-odd"></div>
+        </div>
+        <div class="card">
+          <h3>三区比</h3>
+          <p class="sub">01–11 : 12–22 : 23–33，理论上最常见的 10 种，纵轴为占比 %</p>
+          <div class="legend"><span class="key bar red"></span>实际<span class="key line"></span>理论期望</div>
+          <div class="chart" id="chart-zone"></div>
+        </div>
+        <div class="card">
+          <h3>与上期重复的红球个数</h3>
+          <p class="sub">“重号”个数，纵轴为占比 %</p>
+          <div class="legend"><span class="key bar red"></span>实际<span class="key line"></span>理论期望</div>
+          <div class="chart" id="chart-repeat"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="trend">
+      <h2>近 30 期走势</h2>
+      <div class="card">
+        <p class="sub">彩色圆点为当期开出的号码，灰色数字为该号码截至当期的遗漏期数。可左右滑动。</p>
+        <div class="table-scroll"><table class="trend" id="trend-table"></table></div>
+      </div>
+    </section>
+
+    <section id="pick">
+      <h2>选号参考 <span class="scope" data-scope></span></h2>
+      <div class="card">
+        <div class="form-row">
+          <fieldset class="seg" id="strategy">
+            <legend>策略</legend>
+            <label><input type="radio" name="strategy" value="balanced" checked><span>冷热均衡</span></label>
+            <label><input type="radio" name="strategy" value="hot"><span>追热号</span></label>
+            <label><input type="radio" name="strategy" value="cold"><span>博遗漏</span></label>
+            <label><input type="radio" name="strategy" value="random"><span>纯随机</span></label>
+          </fieldset>
+          <label class="field">注数
+            <select id="pick-count">
+              <option>1</option><option>2</option><option>3</option><option selected>5</option><option>10</option>
+            </select>
+          </label>
+        </div>
+        <p class="sub" id="strategy-desc"></p>
+
+        <div class="checks" id="filters">
+          <label><input type="checkbox" id="f-sum" checked><span id="f-sum-label">和值落在常见区间</span></label>
+          <label><input type="checkbox" id="f-parity" checked><span>排除全奇 / 全偶</span></label>
+          <label><input type="checkbox" id="f-run" checked><span>排除 3 连号及以上</span></label>
+          <label><input type="checkbox" id="f-hist" checked><span>排除历史上开出过的红球组合</span></label>
+        </div>
+
+        <details class="picker-details">
+          <summary>指定胆码 / 杀号（可选）</summary>
+          <p class="sub">点一下设为<b>胆码</b>（必出），再点一下设为<b>杀号</b>（排除），第三下恢复。</p>
+          <div class="picker" id="picker-red" role="group" aria-label="红球胆码与杀号"></div>
+          <div class="picker" id="picker-blue" role="group" aria-label="蓝球胆码与杀号"></div>
+          <button class="btn ghost" id="picker-clear" type="button">清空胆码和杀号</button>
+        </details>
+
+        <div class="form-row">
+          <button class="btn primary" id="gen" type="button">生成号码</button>
+          <button class="btn ghost" id="copy" type="button" hidden>复制全部</button>
+          <span class="muted" id="gen-msg" role="status"></span>
+        </div>
+        <ol class="tickets" id="tickets"></ol>
+        <p class="fine">过滤条件只是让号码“长得像”多数开奖结果，并不会提高单注的中奖概率。真正有数学依据的只有一条：
+          避开大家爱选的号码组合（生日、等差数列、上期号码等），这样万一中奖，分奖的人更少。</p>
+      </div>
+    </section>
+
+    <section id="backtest">
+      <h2>策略回测</h2>
+      <div class="card">
+        <p class="sub">假设过去每期都按各策略买 5 注（每次只用当期之前的数据来统计冷热，不加过滤条件），用真实开奖结果兑奖。</p>
+        <div class="form-row">
+          <label class="field">回测期数
+            <select id="bt-n">
+              <option value="100">最近 100 期</option>
+              <option value="300" selected>最近 300 期</option>
+              <option value="1000">最近 1000 期</option>
+            </select>
+          </label>
+          <button class="btn ghost" id="bt-reseed" type="button">换一组随机数重跑</button>
+        </div>
+        <div class="table-scroll"><table class="data" id="bt-table"></table></div>
+        <p class="fine" id="bt-note"></p>
+      </div>
+    </section>
+
+    <section id="check">
+      <h2>号码体检</h2>
+      <div class="card">
+        <p class="sub">输入一注号码（6 个红球 + 1 个蓝球），看看如果从 2003 年起每期都买它，会是什么结果。</p>
+        <form class="form-row" id="check-form">
+          <input id="check-input" type="text" inputmode="numeric" autocomplete="off"
+                 placeholder="例如 03 09 16 21 27 32 + 08" aria-label="一注号码">
+          <button class="btn primary" type="submit">体检</button>
+        </form>
+        <div id="check-result"></div>
+      </div>
+    </section>
+
+    <section id="history">
+      <h2>历史开奖</h2>
+      <div class="card">
+        <div class="form-row">
+          <input id="hist-q" type="search" placeholder="按期号或日期筛选，如 2026 或 2025-10" aria-label="筛选历史开奖">
+          <span class="muted" id="hist-count"></span>
+        </div>
+        <div class="table-scroll"><table class="data" id="hist-table"></table></div>
+        <div class="pager">
+          <button class="btn ghost" id="hist-prev" type="button">上一页</button>
+          <span class="muted" id="hist-page"></span>
+          <button class="btn ghost" id="hist-next" type="button">下一页</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="wrap footer">
+  <p id="foot-data"></p>
+  <p>开奖数据来自公开渠道，由 GitHub Actions 定时抓取，可能有延迟或差错，一切以中国福利彩票发行管理中心官方公告为准。本站与任何彩票机构无关，不售彩，不构成购彩建议。</p>
+</footer>
+
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<script src="assets/app.js"></script>
+</body>
+</html>
